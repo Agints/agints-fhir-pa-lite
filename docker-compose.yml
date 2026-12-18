@@ -1,0 +1,8 @@
+services:
+  fhir-pa-lite:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - FHIR_PA_DB_PATH=/tmp/fhir_pa_lite.db
+    restart: unless-stopped

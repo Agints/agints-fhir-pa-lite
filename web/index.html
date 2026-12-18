@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beacon State Health Plan — FHIR PA Lite Sandbox</title>
+  <style>
+    :root { --bg:#eef3f8; --navy:#0f2b46; --brand:#16548a; --ink:#132638; --muted:#516578; --line:#d5e0ea; --ok:#0f766e; --warn:#b45309; --bad:#b91c1c; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+    header { background:var(--navy); color:#fff; padding:14px 24px; display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; }
+    header h1 { margin:0; font-size:17px; font-weight:700; }
+    header .sub { font-size:12px; color:#b8d4ee; }
+    header .links a { color:#d8ecff; font-size:12.5px; text-decoration:none; margin-left:14px; font-weight:600; }
+    header .links a:hover { text-decoration:underline; }
+    main { max-width:1160px; margin:22px auto; padding:0 20px 40px; display:grid; grid-template-columns:1.1fr 0.9fr; gap:18px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+    h2 { margin:0 0 12px; font-size:15.5px; color:var(--navy); }
+    label { display:block; font-size:12.5px; font-weight:600; margin:10px 0 4px; color:var(--muted); }
+    select, input[type="text"], input[type="number"] { width:100%; padding:8px 10px; border:1px solid #c4d3e2; border-radius:8px; font-size:14px; }
+    .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .btn { margin-top:14px; background:var(--brand); color:#fff; border:0; border-radius:8px; padding:10px 14px; font-size:13.5px; font-weight:700; cursor:pointer; }
+    .btn:hover { background:#114470; }
+    .btn-ghost { background:#fff; color:var(--navy); border:1px solid #c4d3e2; margin-left:8px; }
+    .btn-ghost:hover { background:#f3f7fb; }
+    .result { margin-top:14px; padding:12px 14px; border-radius:10px; border:1px solid var(--line); background:#f8fbfe; display:none; }
+    .result.is-visible { display:block; }
+    .badge { display:inline-block; padding:3px 9px; border-radius:99px; font-size:11.5px; font-weight:700; color:#fff; }
+    .badge.APPROVED { background:var(--ok); }
+    .badge.NEEDS_CLINICAL_REVIEW { background:var(--warn); }
+    .badge.DENIED { background:var(--bad); }
+    .equity { margin-top:8px; padding:8px 10px; border-radius:8px; background:#fff7ed; border:1px solid #fdba74; color:#9a3412; font-size:12.5px; }
+    pre { background:#0c1e32; color:#dceeff; padding:12px; border-radius:10px; overflow:auto; font-size:12px; line-height:1.45; max-height:290px; margin:8px 0 0; }
+    table { width:100%; border-collapse:collapse; font-size:12.5px; margin-top:8px; }
+    th, td { text-align:left; padding:7px 6px; border-bottom:1px solid #e6edf4; }
+    th { color:var(--muted); font-weight:600; }
+    footer { text-align:center; font-size:12px; color:var(--muted); padding:10px 20px 28px; }
+    footer a { color:var(--brand); font-weight:600; text-decoration:none; }
+    @media (max-width:860px) { main { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Beacon State Health Plan — FHIR PA Lite</h1>
+      <div class="sub">Open-Source Deterministic Prior Authorization &amp; HL7 FHIR R4 Questionnaire Sandbox (Apache 2.0)</div>
+    </div>
+    <div class="links">
+      <a href="/docs" target="_blank">OpenAPI /docs</a>
+      <a href="/api/export/audit.csv">Export Audit CSV</a>
+      <a href="https://agints.com/products/" target="_blank">Enterprise Edition ↗</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>1. Deterministic Clinical Rule Evaluation</h2>
+      <label for="guideline">Medical Necessity Guideline (Synthetic)</label>
+      <select id="guideline"></select>
+      <p id="g-summary" style="font-size:12.5px;color:#516578;margin:6px 0 0;"></p>
+
+      <label for="member">Synthetic Member Reference</label>
+      <input id="member" type="text" value="SYNTH-MEMBER-1042">
+
+      <div id="dynamic-inputs"></div>
+
+      <div>
+        <button class="btn" id="btn-eval" type="button">Evaluate Criteria</button>
+        <button class="btn btn-ghost" id="btn-fhir" type="button">Inspect FHIR R4 JSON</button>
+      </div>
+
+      <div id="eval-result" class="result"></div>
+    </section>
+
+    <section class="card">
+      <h2>2. HL7 FHIR R4 Questionnaire Export</h2>
+      <div style="font-size:12.5px;color:#516578;">Generated live from <code>GET /api/fhir/Questionnaire/{id}</code></div>
+      <pre id="fhir-pre">Select a guideline to inspect its HL7 FHIR R4 Questionnaire JSON...</pre>
+    </section>
+
+    <section class="card" style="grid-column:1 / -1;">
+      <h2>3. Append-Only Evaluation Audit Ledger (SQLite)</h2>
+      <table>
+        <thead>
+          <tr><th>ID</th><th>Guideline</th><th>Member Ref</th><th>Decision</th><th>Policy Citation</th><th>Timestamp (UTC)</th></tr>
+        </thead>
+        <tbody id="audit-body"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <footer>
+    Powered by <a href="https://agints.com" target="_blank">agints.</a> &middot; Apache 2.0 Lite Core &middot; Need state-scale CMS-0057-F, Da Vinci DTR/CQL, SSO/RBAC &amp; MMIS integration? Contact <a href="mailto:info@agints.com">info@agints.com</a>.
+  </footer>
+
+  <script>
+    let guidelines = [];
+    const sel = document.getElementById('guideline');
+    const dyn = document.getElementById('dynamic-inputs');
+    const resEl = document.getElementById('eval-result');
+    const fhirPre = document.getElementById('fhir-pre');
+
+    function renderInputs(gid) {
+      if (gid === 'MNG-OXY-01') {
+        dyn.innerHTML = `
+          <div class="row">
+            <div><label for="in-spo2">Room-Air SpO2 (%)</label><input id="in-spo2" type="number" value="88" min="60" max="100"></div>
+            <div><label for="in-hct">Hematocrit (%)</label><input id="in-hct" type="number" step="0.1" value="57.2" min="20" max="75"></div>
+          </div>
+          <label for="in-days">Oximetry Lab Age (Days)</label>
+          <input id="in-days" type="number" value="12" min="0" max="180">
+        `;
+      } else if (gid === 'MNG-MRI-02') {
+        dyn.innerHTML = `
+          <div class="row">
+            <div><label for="in-weeks">Conservative Therapy (Weeks)</label><input id="in-weeks" type="number" value="6" min="0" max="52"></div>
+            <div><label for="in-rf">Neurological Red Flag</label><select id="in-rf"><option value="false">No</option><option value="true">Yes (Expedited)</option></select></div>
+          </div>
+        `;
+      } else {
+        dyn.innerHTML = `
+          <div class="row">
+            <div><label for="in-visits">Completed PT Visits</label><input id="in-visits" type="number" value="14" min="1" max="60"></div>
+            <div><label for="in-gain">Functional Improvement (%)</label><input id="in-gain" type="number" value="18" min="0" max="100"></div>
+          </div>
+        `;
+      }
+    }
+
+    function collectInputs(gid) {
+      if (gid === 'MNG-OXY-01') {
+        return {
+          spo2: Number(document.getElementById('in-spo2').value),
+          hematocrit: Number(document.getElementById('in-hct').value),
+          lab_age_days: Number(document.getElementById('in-days').value),
+        };
+      }
+      if (gid === 'MNG-MRI-02') {
+        return {
+          conservative_weeks: Number(document.getElementById('in-weeks').value),
+          red_flag: document.getElementById('in-rf').value === 'true',
+        };
+      }
+      return {
+        completed_visits: Number(document.getElementById('in-visits').value),
+        functional_gain_pct: Number(document.getElementById('in-gain').value),
+      };
+    }
+
+    async function loadFhir(gid) {
+      const r = await fetch(`/api/fhir/Questionnaire/${encodeURIComponent(gid)}`);
+      const data = await r.json();
+      fhirPre.textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function loadAudit() {
+      const r = await fetch('/api/audit?limit=12');
+      const data = await r.json();
+      const body = document.getElementById('audit-body');
+      body.innerHTML = data.evaluations.map(e => `
+        <tr>
+          <td>#${e.id}</td>
+          <td><code>${e.guideline_id}</code></td>
+          <td>${e.member_ref}</td>
+          <td><span class="badge ${e.decision}">${e.decision}</span></td>
+          <td>${e.policy_citation}</td>
+          <td>${e.created_at.slice(0, 19).replace('T', ' ')}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" style="color:#516578;">No evaluations recorded yet. Click Evaluate Criteria above.</td></tr>';
+    }
+
+    async function boot() {
+      const r = await fetch('/api/guidelines');
+      const data = await r.json();
+      guidelines = data.guidelines;
+      sel.innerHTML = guidelines.map(g => `<option value="${g.id}">${g.id} — ${g.title} (${g.codes})</option>`).join('');
+      const update = () => {
+        const g = guidelines.find(x => x.id === sel.value) || guidelines[0];
+        document.getElementById('g-summary').textContent = g.summary;
+        renderInputs(g.id);
+        loadFhir(g.id);
+      };
+      sel.addEventListener('change', update);
+      update();
+      loadAudit();
+    }
+
+    document.getElementById('btn-eval').addEventListener('click', async () => {
+      const gid = sel.value;
+      const r = await fetch('/api/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guideline_id: gid,
+          member_ref: document.getElementById('member').value || 'SYNTH-MEMBER-1042',
+          inputs: collectInputs(gid),
+        }),
+      });
+      const out = await r.json();
+      resEl.classList.add('is-visible');
+      resEl.innerHTML = `
+        <div><span class="badge ${out.decision}">${out.decision}</span> <strong style="margin-left:6px;font-size:13px;">Audit #${out.evaluation_id}</strong></div>
+        <div style="margin-top:8px;font-size:13.5px;">${out.rationale}</div>
+        <div style="margin-top:6px;font-size:12px;color:#516578;"><strong>Citation:</strong> ${out.policy_citation}</div>
+        ${out.equity_alert ? `<div class="equity"><strong>Equity Prompt:</strong> ${out.equity_alert}</div>` : ''}
+      `;
+      loadAudit();
+    });
+
+    document.getElementById('btn-fhir').addEventListener('click', () => loadFhir(sel.value));
+    boot();
+  </script>
+</body>
+</html>
